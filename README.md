@@ -1,4 +1,4 @@
-# Standup Bot (Google Chat + Apps Script)
+# <img src="avatar.png" alt="Standup Bot avatar" width="48" align="absmiddle"> Standup Bot (Google Chat + Apps Script)
 
 A Google Chat app that prompts team members for a standup (daily by default), reminds the ones who haven't submitted, and posts a summary. Each team's answers are stored in that team's own Google Sheet. It runs entirely on Google Apps Script, so there is no server to host.
 
@@ -36,10 +36,14 @@ In the space, @-mention the bot with the Sheet's link, for example:
 
 The bot creates the `Roster` and `Standups` tabs, fills the Roster with the space's members, and confirms which Sheet it will use. That's it: prompts start on the next standup day.
 
-### 4. Choose who is chased
-In your Sheet, open the `Roster` tab and set **Active** to `FALSE` for anyone who doesn't need to give an update. They are then left out of the prompt, reminder and "not submitted" list, but can still submit if they want to. Any cell that isn't `FALSE` counts as active.
+Use a separate Sheet for each space. If you link a Sheet that another space already uses, the bot refuses and names that space, because two teams on one Sheet would mix their rosters and answers.
 
-Do not delete rows to remove someone. New members are re-added as active each morning, so the row would come back. Setting `FALSE` is permanent because the sync never changes existing rows.
+### 4. Choose who is chased
+In your Sheet, open the `Roster` tab and set **Active** to `FALSE` for anyone who doesn't need to give an update. They are then left out of the prompt, reminder and "not submitted" list, but can still submit if they want to. Any cell that isn't `FALSE` or `LEFT` counts as active.
+
+People who leave the space are marked `LEFT` by the bot at the next prompt, so they stop being chased, and they go back to `TRUE` if they rejoin. You never need to set `LEFT` yourself.
+
+Do not delete rows to remove someone. Anyone still in the space is re-added as active each morning, so the row would come back. Setting `FALSE` is permanent because the bot never changes a `FALSE` you set.
 
 ### 5. Optional: change the schedule
 Anyone in the space can @-mention the bot with:
@@ -62,7 +66,7 @@ In your Sheet, create a tab named `Holidays` and list dates (one per row, column
 ### Good to know
 - **First click:** each team member approves the app's permissions once, the first time they click the button. It shows as "unverified" because it is an internal app.
 - **Names:** the Roster's Name column starts blank and fills in the first time each person submits. A blank name means that person hasn't submitted yet.
-- **New joiners** are added to the Roster automatically each morning.
+- **New joiners** are added to the Roster automatically at the next prompt, and people who leave are marked `LEFT`. A new joiner who submits before that is added straight away.
 - **Reminders** are @-mentions in the space, not direct messages.
 - **Privacy:** only the bot and the people you share the Sheet with can see your team's answers. Other teams and the bot owner can't, unless you share it with them.
 - **Who can change settings:** anyone in the space can change the schedule or link a different Sheet. The bot's confirmation is posted in the space, so changes are visible to everyone. A new Sheet link switches the space to that Sheet; the old Sheet is left as it is.
@@ -71,14 +75,23 @@ In your Sheet, create a tab named `Holidays` and list dates (one per row, column
 
 ### Troubleshooting
 
-| Symptom | Fix |
-|---------|-----|
+| Symptom | Likely cause and fix |
+|---------|----------------------|
 | The app can't be found or added to the space | Ask the bot owner to make the app visible to you and your team. |
 | "I couldn't open that Sheet as you" when linking | Check the link is a Google Sheet that you can open yourself. |
 | "I can't open that Sheet yet" when linking | Share the Sheet (Editor) with the bot's address shown in the message, then post the link again. |
 | You can't share the Sheet with the bot's address | Your organisation may block sharing outside its domain. Ask the bot owner (they may need a Workspace admin to allow it). |
 | "I can't open this team's Google Sheet" on submit, or "I can't open this space's standup Sheet" posted in the morning | The Sheet is no longer shared with the bot. Share it again (Editor), or link a new Sheet. |
 | No prompt at the expected time | @-mention the bot with `settings` to check the days, times and time zone, and that a Sheet is linked. |
+| The bot ignores my message with the Sheet link | In a space the bot only sees messages that @-mention it, so @-mention it in the same message. The link must be a native Google Sheet (`docs.google.com/spreadsheets/d/…`), not a Drive folder, a shortened link or an uploaded Excel file. For an Excel file, open it and choose **File → Save as Google Sheets**, then link that one. |
+| "That Sheet is already used by …" when linking | Each space needs its own Sheet, otherwise two teams' rosters and answers get mixed. Create a new Sheet for this space and link that one. |
+| "Could not load dialog", or the button does nothing | Approve the permission prompt the first time you click (Advanced → Go to the app → Allow), then click again. Use the button in the latest prompt, because buttons in much older messages may stop working. If it fails for everyone, tell the bot owner. |
+| `/standup` in a direct message says it couldn't tell which team you're in | A direct message only works if you're on a team's Roster. Use the button or `/standup` inside your team's space instead. New joiners get onto the Roster at the next prompt. |
+| The bot replied ❌ to `days`, `times` or `timezone` | Use `days mon wed fri`, `times 09:00 10:00 11:00` and an IANA time zone name such as `timezone Asia/Singapore` (not "SGT"). `settings` shows what is set now. |
+| A team lead, or anyone who doesn't give updates, keeps being @-mentioned | Set their **Active** cell on the `Roster` tab to `FALSE`. People who have left the space are marked `LEFT` by the bot automatically at the next prompt. |
+| A new joiner isn't being chased | New members are added to the Roster at the next prompt. If they submit before then, they're added straight away. |
+| Someone shows as "not submitted" although they submitted | A standup counts for the day it is submitted, in the space's time zone. Check `settings` and fix the time zone with `timezone …` if it's wrong, and ask people to submit on the standup day itself. |
+| No reminder or summary was posted | The reminder is only posted when someone is still missing, so none is normal when everyone has submitted. Either one may also be switched off: check `settings`. |
 
 ---
 
@@ -92,6 +105,8 @@ The list of spaces, their Sheets and their settings is kept in the script's Scri
 
 - `Code.gs`: the bot
 - `appsscript.json`: the Apps Script manifest (scopes, time zone, Chat add-on block)
+- `avatar.png`: the bot's avatar image. Host it at a public link and use that link as the **Avatar URL** in step 6.
+- `LICENSE`: the MIT license
 - `README.md`: this guide
 
 ### Before you start
@@ -204,7 +219,7 @@ This creates one trigger that runs `tick` every 15 minutes and handles every spa
 Then share the Quick start with team leads.
 
 ### Managing spaces
-- **`listSpaces`** lists every registered space with its schedule and Sheet, and flags any Sheet the bot can't open (ask that team to share it with the service account).
+- **`listSpaces`** lists every registered space with its schedule and Sheet, and flags any Sheet the bot can't open (ask that team to share it with the service account) and any Sheet used by more than one space.
 - **`testPromptAll`** posts a "Test prompt" with the button into every active space that has a Sheet (`testPromptNow` posts only to the newest one). It doesn't touch the Sheets or the once-a-day job limits.
 - **`syncRoster`** refreshes every team's Roster on demand (it also runs before each prompt).
 - **Edit by hand (rarely needed):** each space is a Script Property named `space:spaces/<ID>` whose value looks like `{"sheet":"<Sheet ID>","active":true,"name":"Team A","added":1733300000000,"prompt":"08:30","tz":"Asia/Jakarta"}` (`days`, `prompt`, `reminder`, `summary` and `tz` appear only once the space has set them; `days` looks like `"mon,wed,fri"`). Set `"active":false` to pause a space, or delete the property to forget it. The bot also keeps `ran:spaces/<ID>:<job>` properties recording the last date each job ran; leave those alone.

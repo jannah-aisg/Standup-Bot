@@ -28,7 +28,8 @@
  *   <Google Sheet link>          save this space's standups to that Sheet
  *
  * Each team Sheet has these tabs (created automatically):
- *   Roster    UserId | Name | Active
+ *   Roster    UserId | Name | Active   (Active: TRUE, FALSE = left out by the team lead,
+ *             LEFT = the bot marked someone who left the space; back to TRUE if they rejoin)
  *   Standups  Date | UserId | Name | Yesterday | Today | Blockers | SubmittedAt
  *   Holidays  (optional, create it yourself) one date per row in column A: no posts that day
  *
@@ -180,6 +181,13 @@ function onAddedToSpace(event) {
     return reply_({ text: 'Hi! Type `/standup` here any time to submit your standup to your team.' });
   }
   const entry = registerSpace_(space);
+  const clash = entry.sheetId ? otherSpaceUsing_(entry.name, entry.sheetId) : null;
+  if (clash) {
+    // This space was linked to a Sheet that another space has since taken over: keep the teams apart.
+    updateSpace_(entry.name, function (s) { s.sheetId = ''; });
+    return reply_({ text: '👋 Welcome back! The Sheet this space used before is now used by ' + label_(clash) +
+      ', so I\'ve unlinked it to keep the two teams\' answers apart.\n\n' + notLinkedText_() });
+  }
   if (entry.sheetId) {
     return reply_({ text: '👋 Welcome back! I\'ll keep saving standups to the same Google Sheet as before.\n' +
       scheduleText_(entry) });
@@ -356,6 +364,11 @@ function linkSheet_(space, sheetId) {
     console.error('Link failed (user access) for ' + space.name + ': ' + e);
     return '❌ I couldn\'t open that Sheet as you. Check the link, and that you have access to the Sheet.';
   }
+  const other = otherSpaceUsing_(space.name, sheetId);
+  if (other) {
+    return '❌ That Sheet is already used by ' + label_(other) + '. Each space needs its own Sheet, otherwise the two ' +
+      'teams\' rosters and answers get mixed. Create a new Sheet for this space and link that one instead.';
+  }
   const probe = { name: space.name, sheetId: sheetId };
   try {
     ensureTab_(probe, CONFIG.SHEETS.ROSTER, ROSTER_HEADERS, false);
@@ -410,6 +423,13 @@ function allSpaces_() {
     }
   });
   return out.sort(function (a, b) { return a.added - b.added; });
+}
+
+/** Another active space that already saves to this Sheet, or null. Two spaces on one Sheet would mix their rosters and answers. */
+function otherSpaceUsing_(spaceName, sheetId) {
+  return allSpaces_().filter(function (s) {
+    return s.active && s.sheetId === sheetId && s.name !== spaceName;
+  })[0] || null;
 }
 
 /** Active spaces that have a Sheet linked: the ones the scheduler serves. */
@@ -581,6 +601,17 @@ function appendRows_(space, name, rows) {
     ':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS', { values: rows });
 }
 
+/** Writes several single cells in one call. updates: [{ cell: 'C5', value: 'LEFT' }]. Values are written RAW. */
+function setCells_(space, name, updates) {
+  if (!updates.length) return;
+  sheetsApi_('post', space.sheetId + '/values:batchUpdate', {
+    valueInputOption: 'RAW',
+    data: updates.map(function (u) {
+      return { range: "'" + name.replace(/'/g, "''") + "'!" + u.cell, values: [[u.value]] };
+    }),
+  });
+}
+
 function standupRows_(space) {
   ensureTab_(space, CONFIG.SHEETS.STANDUPS, STANDUP_HEADERS, true);
   return readTab_(space, CONFIG.SHEETS.STANDUPS);
@@ -635,11 +666,16 @@ function todaysRows_(space) {
     });
 }
 
-/** Active = anyone on the space's Roster whose Active cell is not FALSE. Untick for mentors/leavers. */
+/** Active = anyone on the space's Roster whose Active cell is not FALSE (set by hand) or LEFT (set by the bot). */
 function activeUserIds_(space) {
   return rosterRows_(space).slice(1)
-    .filter(function (r) { return cell_(r, 0) && String(cell_(r, 2)).toUpperCase() !== 'FALSE'; })
+    .filter(function (r) { return cell_(r, 0) && isActiveCell_(cell_(r, 2)); })
     .map(function (r) { return String(r[0]); });
+}
+
+function isActiveCell_(v) {
+  const s = String(v).toUpperCase();
+  return s !== 'FALSE' && s !== 'LEFT';
 }
 
 function missingUserIds_(space) {
@@ -648,7 +684,11 @@ function missingUserIds_(space) {
   return activeUserIds_(space).filter(function (id) { return !done[id]; });
 }
 
-/** Adds any new human space members to the space's Roster (existing rows are never changed). */
+/**
+ * Keeps the space's Roster in step with the space's members: adds new human members, marks people
+ * who left as LEFT (so they stop being chased), and flips them back to TRUE if they rejoin.
+ * A hand-set FALSE is never touched.
+ */
 function syncRoster_(space) {
   let rows;
   try {
@@ -659,11 +699,29 @@ function syncRoster_(space) {
     return;
   }
   try {
+    const members = listHumanMembers_(space);
+    const isMember = {};
+    members.forEach(function (id) { isMember[id] = true; });
+
     const known = {};
-    rows.slice(1).forEach(function (r) { known[String(cell_(r, 0))] = true; });
-    const add = listHumanMembers_(space).filter(function (id) { return !known[id]; })
+    const changes = [];
+    rows.slice(1).forEach(function (r, i) {
+      const id = String(cell_(r, 0));
+      if (!id) return;
+      known[id] = true;
+      // An empty member list is more likely an API problem than an empty space: change nothing then.
+      if (!members.length) return;
+      const status = String(cell_(r, 2)).toUpperCase();
+      const cellRef = 'C' + (i + 2); // rows.slice(1) starts at sheet row 2
+      if (!isMember[id] && isActiveCell_(status)) changes.push({ cell: cellRef, value: 'LEFT' });
+      else if (isMember[id] && status === 'LEFT') changes.push({ cell: cellRef, value: true }); // rejoined
+      // A hand-set FALSE is never changed.
+    });
+
+    const add = members.filter(function (id) { return !known[id]; })
       .map(function (id) { return [id, '', true]; });
     if (add.length) appendRows_(space, CONFIG.SHEETS.ROSTER, add);
+    setCells_(space, CONFIG.SHEETS.ROSTER, changes);
   } catch (e) {
     console.error('Roster sync failed for ' + label_(space) + ' (add users manually on its Roster tab): ' + e);
   }
@@ -980,12 +1038,18 @@ function installTriggers() {
 function listSpaces() {
   const spaces = allSpaces_();
   if (!spaces.length) { console.log('No spaces yet. Add the app to a space.'); return; }
+  const bySheet = {};
+  spaces.filter(function (s) { return s.active && s.sheetId; }).forEach(function (s) {
+    (bySheet[s.sheetId] = bySheet[s.sheetId] || []).push(s);
+  });
   spaces.forEach(function (s) {
     let sheet = 'no Sheet linked';
     if (s.sheetId) {
       try { sheet = tabs_(s).title + ' <https://docs.google.com/spreadsheets/d/' + s.sheetId + '/edit>'; }
       catch (e) { sheet = 'BOT CANNOT OPEN ' + s.sheetId + (e.noAccess ? ' (not shared with ' + saHint_() + ')' : ' (' + e.message + ')'); }
     }
+    const sharing = s.active && s.sheetId ? (bySheet[s.sheetId] || []).filter(function (o) { return o.name !== s.name; }) : [];
+    if (sharing.length) sheet += '  ⚠️ SAME SHEET AS ' + sharing.map(label_).join(', ') + ' (each space should have its own)';
     console.log((s.active ? '[active]   ' : '[inactive] ') + label_(s) + ' (' + s.name + ')\n' +
       '    ' + scheduleText_(s) + '\n    Sheet: ' + sheet);
   });
