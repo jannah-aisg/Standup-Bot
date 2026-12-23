@@ -181,7 +181,7 @@ The service account must be in the same GCP project you linked in step 2. Its em
 |----------|-------|
 | `SA_KEY` | The entire contents of the JSON key file from step 3, from the opening `{` to the closing `}` |
 
-Don't list spaces here yourself: the bot adds one `space:spaces/…` entry per space when it's added and linked. `SPACE_NAME` and `SHEET_ID` are only used when upgrading (see below).
+Don't list spaces here yourself: the bot adds one `space:spaces/…` entry per space when it's added and linked.
 
 ### 5. Deploy (use a versioned deployment)
 1. In the Apps Script editor, click **Deploy** (top right) → **New deployment**.
@@ -209,7 +209,7 @@ Do not rely on "Test deployments". A test deployment generally works only for pe
 2. Click **Run**. On the first run a permission dialog appears: click **Review permissions**, choose your account, then **Advanced** → **Go to Standup Bot (unsafe)** → **Allow**. It shows as "unverified" because it is an internal app.
 3. Click the **Triggers** clock icon in the left sidebar and check that there is exactly one trigger, for `tick`, running every 15 minutes.
 
-This creates one trigger that runs `tick` every 15 minutes and handles every space at its own days and times. Re-running `installTriggers` replaces it (and removes old `sendPrompt`/`sendReminder`/`sendDigest` triggers), so it is safe to repeat.
+This creates one trigger that runs `tick` every 15 minutes and handles every space at its own days and times. Re-running `installTriggers` replaces it, so it is safe to repeat.
 
 ### 8. Set up a first space and test
 1. Follow the [Quick start for team leads](#quick-start-for-team-leads) in a test space.
@@ -234,13 +234,6 @@ Then share the Quick start with team leads.
 - **Answers are stored exactly as typed**: text starting with `=` is never turned into a formula.
 - **Timing:** the trigger runs every 15 minutes. A job still runs if the trigger is up to an hour late, and never runs twice in a day. A job that fails isn't retried that day; the trigger-failure email lists each failing space.
 - **Dates** in each `Standups` tab use that space's own time zone.
-
-### Upgrading from the single-space version
-1. Paste in the new `Code.gs`. Leave the `SPACE_NAME` and `SHEET_ID` Script Properties in place. Enable the **Google Sheets API** in the GCP project, and share your existing Sheet (Editor) with the service account's address (`client_email` in `SA_KEY`).
-2. Save, then publish a new version of the deployment (see "Updating the code" under Managing spaces).
-3. Run `listSpaces`. On first run the bot imports your existing space with your existing Sheet (same `Roster`, `Standups` and `Holidays` tabs, no data moves) and sets `LEGACY_IMPORTED`. After that you can delete `SPACE_NAME` and `SHEET_ID`.
-4. Run `installTriggers` to replace the old three daily triggers with the single 15-minute one. (Until you do, the old triggers still run `tick`, but only at their old hours, so jobs set for other times are missed.)
-5. Share the Quick start with the other teams.
 
 ### Troubleshooting
 

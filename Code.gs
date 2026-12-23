@@ -1,5 +1,5 @@
 /**
- * Daily Standup Bot for Google Chat (Apps Script, Workspace add-on style Chat app)
+ * Standup Bot for Google Chat (Apps Script, Workspace add-on style Chat app)
  *
  * One deployment serves any number of Chat spaces. Each space keeps its standups in its OWN
  * Google Sheet and can set its OWN days, times and time zone.
@@ -39,8 +39,6 @@
  * Script Properties (Project Settings -> Script Properties):
  *   SA_KEY       required: full JSON key of the service account linked to the Chat app's GCP project
  *                (the project must have the Google Chat API and the Google Sheets API enabled)
- *   SPACE_NAME + SHEET_ID  optional, legacy: an older single-space setup. Imported once as the
- *                first space (its Sheet keeps its existing Roster/Standups tabs).
  */
 
 /** Defaults for spaces that haven't set their own schedule or time zone. */
@@ -100,11 +98,6 @@ function tick() {
   // Re-throw so Apps Script's trigger-failure email tells you which spaces failed.
   if (errors.length) throw new Error(errors.length + ' job(s) failed:\n' + errors.join('\n'));
 }
-
-/** Old trigger names from the fixed-schedule version: they just run tick(). Run installTriggers to replace them. */
-function sendPrompt() { tick(); }
-function sendReminder() { tick(); }
-function sendDigest() { tick(); }
 
 /**
  * Marks a job as done for today before it runs, so overlapping ticks can't post twice.
@@ -410,9 +403,7 @@ function parseSpace_(name, raw) {
 }
 
 function allSpaces_() {
-  const props = PropertiesService.getScriptProperties();
-  importLegacy_(props);
-  const all = props.getProperties();
+  const all = PropertiesService.getScriptProperties().getProperties();
   const out = [];
   Object.keys(all).forEach(function (k) {
     if (k.indexOf(SPACE_PREFIX) !== 0) return;
@@ -440,8 +431,7 @@ function linkedSpaces_() {
 function spaceByName_(name) {
   if (!name) return null;
   const raw = PropertiesService.getScriptProperties().getProperty(SPACE_PREFIX + name);
-  if (!raw) return allSpaces_().filter(function (s) { return s.name === name; })[0] || null; // may import legacy
-  return parseSpace_(name, raw);
+  return raw ? parseSpace_(name, raw) : null;
 }
 
 /**
@@ -488,18 +478,6 @@ function registerSpace_(space) {
   } finally {
     lock.releaseLock();
   }
-}
-
-/** One-time import of an older single-space setup (SPACE_NAME + SHEET_ID). */
-function importLegacy_(props) {
-  if (props.getProperty('LEGACY_IMPORTED')) return;
-  const name = (props.getProperty('SPACE_NAME') || '').trim();
-  const sheetId = (props.getProperty('SHEET_ID') || '').trim();
-  if (name && sheetId && !props.getProperty(SPACE_PREFIX + name)) {
-    props.setProperty(SPACE_PREFIX + name, JSON.stringify({ sheet: sheetId, active: true, name: '', added: 1 }));
-    console.log('Imported legacy space ' + name + ' with Sheet ' + sheetId);
-  }
-  props.setProperty('LEGACY_IMPORTED', 'true');
 }
 
 /** Spaces whose roster lists this user. Sheets the user can't open are skipped. */
@@ -815,7 +793,7 @@ function promptCard_(space) {
 
 function dialog_(widgets) {
   return { action: { navigations: [{ pushCard: {
-    header: { title: 'Daily standup' },
+    header: { title: 'Standup' },
     sections: [{ widgets: widgets }],
   }}]}};
 }
@@ -1023,13 +1001,12 @@ function chunk_(text, size) {
  * ------------------------------------------------------------------ */
 
 /**
- * Run once: replaces any old triggers with a single tick() every 15 minutes, which serves every
- * space at its own times. Re-running is safe. Changing times later needs no re-run.
+ * Run once: creates a single tick() trigger that runs every 15 minutes and serves every space at
+ * its own times. Re-running replaces it, so it is safe to repeat. Changing times later needs no re-run.
  */
 function installTriggers() {
-  const ours = { tick: true, sendPrompt: true, sendReminder: true, sendDigest: true };
   ScriptApp.getProjectTriggers().forEach(function (t) {
-    if (ours[t.getHandlerFunction()]) ScriptApp.deleteTrigger(t);
+    if (t.getHandlerFunction() === 'tick') ScriptApp.deleteTrigger(t);
   });
   ScriptApp.newTrigger('tick').timeBased().everyMinutes(15).create();
 }
