@@ -1,6 +1,6 @@
 # Standup Bot (Google Chat + Apps Script)
 
-A Google Chat app that prompts apprentices for a standup (daily by default), reminds the ones who haven't submitted, and posts a summary. Each team's answers are stored in that team's own Google Sheet. It runs entirely on Google Apps Script, so there is no server to host.
+A Google Chat app that prompts team members for a standup (daily by default), reminds the ones who haven't submitted, and posts a summary. Each team's answers are stored in that team's own Google Sheet. It runs entirely on Google Apps Script, so there is no server to host.
 
 - **Team leads:** the bot is already set up for you. Follow the [Quick start for team leads](#quick-start-for-team-leads) to add it to your space (about 5 minutes).
 - **Bot owner:** do the [one-time setup](#for-the-bot-owner-one-time-setup) once for the whole organisation.
@@ -9,13 +9,13 @@ A Google Chat app that prompts apprentices for a standup (daily by default), rem
 
 | Default time (weekdays, Asia/Singapore) | Job | What it does |
 |------|----------|--------------|
-| 09:00 | prompt | Posts a "Submit standup" button and @-mentions every active apprentice |
+| 09:00 | prompt | Posts a "Submit standup" button and @-mentions every active team member |
 | 10:00 | reminder | @-mentions only those who haven't submitted, with the button again |
 | 11:00 | summary | Posts everyone's answers (🚧 marks a blocker) and lists who is still missing |
 
 Each job runs up to about 15 minutes after its time. Days that aren't one of the space's standup days, and any date listed on a team's `Holidays` tab, are skipped.
 
-Apprentices click the button (or type `/standup`), fill in a dialog (yesterday / today / blockers; for spaces that don't meet every weekday the questions become "since the last standup" / "before the next one"), and the answer is saved as a row in their team's Sheet. Submitting again on the same day overwrites the earlier answer.
+Team members click the button (or type `/standup`), fill in a dialog (yesterday / today / blockers; for spaces that don't meet every weekday the questions become "since the last standup" / "before the next one"), and the answer is saved as a row in their team's Sheet. Submitting again on the same day overwrites the earlier answer.
 
 ---
 
@@ -37,7 +37,7 @@ In the space, @-mention the bot with the Sheet's link, for example:
 The bot creates the `Roster` and `Standups` tabs, fills the Roster with the space's members, and confirms which Sheet it will use. That's it: prompts start on the next standup day.
 
 ### 4. Choose who is chased
-In your Sheet, open the `Roster` tab and set **Active** to `FALSE` for mentors or anyone who doesn't need to give an update. They are then left out of the prompt, reminder and "not submitted" list, but can still submit if they want to. Any cell that isn't `FALSE` counts as active.
+In your Sheet, open the `Roster` tab and set **Active** to `FALSE` for anyone who doesn't need to give an update. They are then left out of the prompt, reminder and "not submitted" list, but can still submit if they want to. Any cell that isn't `FALSE` counts as active.
 
 Do not delete rows to remove someone. New members are re-added as active each morning, so the row would come back. Setting `FALSE` is permanent because the sync never changes existing rows.
 
@@ -60,7 +60,7 @@ All three jobs (prompt, reminder, summary) run on the same days. Only weekly-sty
 In your Sheet, create a tab named `Holidays` and list dates (one per row, column A). The bot posts nothing in your space on those days.
 
 ### Good to know
-- **First click:** each apprentice approves the app's permissions once, the first time they click the button. It shows as "unverified" because it is an internal app.
+- **First click:** each team member approves the app's permissions once, the first time they click the button. It shows as "unverified" because it is an internal app.
 - **Names:** the Roster's Name column starts blank and fills in the first time each person submits. A blank name means that person hasn't submitted yet.
 - **New joiners** are added to the Roster automatically each morning.
 - **Reminders** are @-mentions in the space, not direct messages.
@@ -100,10 +100,6 @@ You need:
 - A Google Workspace account that can create Google Cloud projects and Chat apps (ask your admin if unsure).
 - Permission to create a service account key. Some organisations block this (see Troubleshooting).
 
-### Status
-
-Tested live on 4 Dec 2026 with the multi-space version: sharing a Sheet with the service account, linking a space, the test prompt, submitting through the dialog (saved via the service account), and the `settings` command all work. The scheduled prompt, reminder and summary from the 15-minute trigger are still to be confirmed on their first live run.
-
 ### 1. Create the Apps Script project
 1. Go to [script.google.com](https://script.google.com), signed in with your organisation account, and click **New project**. Click the title ("Untitled project") at the top and rename it, for example "Standup Bot".
 2. In the **Editor** (the `< >` icon in the left sidebar), open `Code.gs`, delete the sample code, and paste in the contents of this package's `Code.gs`. Press Cmd+S (Ctrl+S on Windows) to save.
@@ -123,7 +119,7 @@ Everything in this step happens in the Google Cloud console at [console.cloud.go
 2. Search for **Google Chat API**, open it, and click **Enable**.
 3. Go back to the Library, search for **Google Sheets API**, open it, and click **Enable**.
 
-(If you prefer links: `console.cloud.google.com/apis/library/chat.googleapis.com` and `console.cloud.google.com/apis/library/sheets.googleapis.com`.)
+(If you prefer links: [Google Chat API](https://console.cloud.google.com/apis/library/chat.googleapis.com) and [Google Sheets API](https://console.cloud.google.com/apis/library/sheets.googleapis.com).)
 
 **c. Configure the OAuth consent screen**
 1. Open the navigation menu (☰) → **Google Auth Platform**. (In older consoles this is **APIs & Services** → **OAuth consent screen**.) If you see a **Get started** button, click it and follow the wizard; the settings below are the same either way.
@@ -185,7 +181,7 @@ Do not rely on "Test deployments". A test deployment generally works only for pe
 ### 6. Configure the Chat app
 1. In the Cloud console, open the navigation menu (☰) → **APIs & Services** → **Enabled APIs & services**, click **Google Chat API**, then open the **Configuration** tab. (Or type "Google Chat API" in the search bar and choose **Manage** → **Configuration**.)
 2. **App name:** for example "Standup Buddy".
-3. **Avatar URL:** a public link straight to a square image (PNG or JPG, 256×256 or larger, HTTPS). Test it first: it must open as a bare image in a private browser window, and `curl -sL -o /dev/null -w "%{http_code} %{content_type}\n" "<URL>"` should print `200 image/png` (or `image/jpeg`). A Google Drive share link or a file in a private repository won't work: make the Drive file **Anyone with the link** and use `https://lh3.googleusercontent.com/d/FILE_ID`, or host the image somewhere public. The avatar is part of this configuration, so it needs no redeploy; allow about 10 minutes and reload Chat to see it.
+3. **Avatar URL:** a public HTTPS link straight to a square PNG or JPG image, 256×256 or larger. A file in a public repository works well. If the avatar doesn't show up afterwards, see Troubleshooting.
 4. **Description:** under 40 characters, for example "Daily standups for your team in Chat".
 5. **Functionality:** tick **Join spaces and group conversations**.
 6. **Connection settings:** choose **Apps Script project** and paste the Deployment ID from step 5.
@@ -216,8 +212,8 @@ Then share the Quick start with team leads.
 - **Updating the code:** save your changes, then go to Deploy → Manage deployments, click the pencil, choose Version: **New version** and Deploy. Editing the existing deployment keeps the same Deployment ID, so the Chat API configuration doesn't change.
 
 ### How it runs
-- **All Sheet reads and writes** (saving answers, the roster, the prompt, reminder and summary) go through the Google Sheets API as the service account. Neither you nor the apprentices need access to a team's Sheet. If the bot loses access, it posts a warning in that space at prompt time and you get a trigger-failure email.
-- **Button clicks and the dialog** run as the person clicking, so each apprentice approves the app's permissions once.
+- **All Sheet reads and writes** (saving answers, the roster, the prompt, reminder and summary) go through the Google Sheets API as the service account. Neither you nor the team members need access to a team's Sheet. If the bot loses access, it posts a warning in that space at prompt time and you get a trigger-failure email.
+- **Button clicks and the dialog** run as the person clicking, so each team member approves the app's permissions once.
 - **Linking a Sheet** also checks that the person posting the link can open it themselves, so nobody can point a space at a Sheet they don't have access to, such as another team's.
 - **The scheduled jobs** run under your account (the person who ran `installTriggers`), but only to call the Chat and Sheets APIs as the service account.
 - **Answers are stored exactly as typed**: text starting with `=` is never turned into a formula.
@@ -242,6 +238,7 @@ Then share the Quick start with team leads.
 | `Sheets API 403` mentioning `SERVICE_DISABLED` or "has not been used" | Enable the Google Sheets API in the GCP project (step 2). |
 | "Create new key" is greyed out | Your organisation enforces the `iam.disableServiceAccountKeyCreation` policy. A Workspace admin must allow it for this project. |
 | The app can't be found or added to a space | Visibility isn't set for that person, **Join spaces and group conversations** isn't ticked, or the configuration was saved moments ago. Wait a few minutes. |
+| The app's avatar doesn't show | Chat can only use a public link that opens as a bare image, so check the URL in **Configuration → Avatar URL**. Use the **raw** link of a file in a **public** GitHub or GitLab repository, for example `https://raw.githubusercontent.com/<user>/<repo>/<branch>/avatar.png`. The normal `github.com/.../blob/...` link opens a web page, not the image. Test the link: it must open as a bare image in a private browser window, and `curl -sL -o /dev/null -w "%{http_code} %{content_type}\n" "<URL>"` should print `200 image/png` (or `image/jpeg`). Avoid Google Drive links: even with sharing set to anyone-with-the-link, Chat may not show the image. The avatar is part of this configuration, so it needs no redeploy: click **Save**, wait about 10 minutes, then reload Chat fully. |
 | Triggers duplicated or missing | Run `installTriggers` once more. It leaves exactly one `tick` trigger. |
 | Deployment fails or complains about the manifest | The `addOns.chat` block in `appsscript.json` follows Google's Apps Script Chat add-on documentation. Compare it with Google's current Chat quickstart in case the format has changed. |
 | A job didn't run at the new time | It had already run today (each job runs once a day), today isn't one of the space's standup days, or the time is more than an hour in the past. Run `listSpaces` to check the space's schedule. |

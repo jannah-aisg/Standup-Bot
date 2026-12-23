@@ -17,7 +17,7 @@
  *   3. In the space, @-mention the bot with the Sheet's link. The bot creates the tabs it needs.
  *
  * All reads and writes of team Sheets go through the Sheets API as the service account, so the
- * bot owner doesn't need access to any team's Sheet and apprentices don't need access to submit.
+ * bot owner doesn't need access to any team's Sheet and team members don't need access to submit.
  *
  * Commands (@-mention the bot in the space)
  *   settings                     show this space's schedule
