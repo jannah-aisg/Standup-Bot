@@ -56,7 +56,7 @@ Times can be written `09:30`, `9:30`, `9am` or `2:30pm`. Changes take effect wit
 
 All three jobs (prompt, reminder, summary) run on the same days. Only weekly-style patterns are supported: "every other week" or "first Monday of the month" isn't. Submissions only count for the day they're made, so ask people to submit on the standup day itself.
 
-### Optional: holidays
+### 6. Optional: holidays
 In your Sheet, create a tab named `Holidays` and list dates (one per row, column A). The bot posts nothing in your space on those days.
 
 ### Good to know
@@ -69,7 +69,7 @@ In your Sheet, create a tab named `Holidays` and list dates (one per row, column
 - **Direct messages:** `/standup` in a direct message with the bot saves to the team whose Roster lists you, and shows a Team dropdown if you're on more than one.
 - **Stopping the bot:** remove the app from the space. Your Sheet is kept, and adding the app back resumes with the same Sheet and settings.
 
-### If something goes wrong
+### Troubleshooting
 
 | Symptom | Fix |
 |---------|-----|
